@@ -1,0 +1,70 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Mon argent">
+<link rel="apple-touch-icon" href="icon.png"><title>Mon argent 2027</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f6;--card:#fff;--ink:#16203a;--mut:#667089;--line:#d8ddea;--acc:#2b3a8f;--in:#0b7a55;--out:#b3362c}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1322;--card:#19203400;--card:#192034;--ink:#edf0f8;--mut:#9aa3bc;--line:#303952;--acc:#8c9cff;--in:#49cf9e;--out:#ff877b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,sans-serif;padding:env(safe-area-inset-top) 14px calc(90px + env(safe-area-inset-bottom))}
+h1{font-size:24px;margin:14px 0}section{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+input,select,button{font:inherit;font-size:17px;width:100%;padding:11px;margin:4px 0;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{font-weight:600}.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}.row{display:flex;gap:8px;align-items:center}
+.in{color:var(--in)}.out{color:var(--out)}small{color:var(--mut)}.big{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+.li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.li button{width:auto;padding:6px 11px;margin:0}
+.bar{height:8px;border-radius:4px;background:currentColor;margin:3px 0 10px}
+.chart{display:flex;align-items:flex-end;gap:2px;height:120px}.chart div{flex:1;display:flex;gap:1px;align-items:flex-end;height:100%}.chart i{flex:1;background:var(--in)}.chart i+i{background:var(--out)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+</style></head><body><main id="app"></main><nav id="nav"></nav>
+<script>
+const CAT={out:['Collation / grignotage','Repas / courses','Transport','Loyer','Factures / téléphone','Investissement','Achats business','Études','Santé','Loisirs','Aide / cotisations','Autre'],
+in:['Salaire / bourse','Ventes / business','Envoi famille','Petits boulots / cours','Autre']};
+const KEY='argent2027';let db={ops:[],rates:{}},ok=true;
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){ok=false}
+const $=i=>document.getElementById(i),app=$('app');
+const iso=d=>d.toISOString().slice(0,10),D=s=>new Date(s+'T12:00:00Z');
+const t=new Date(),now=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const clamp=s=>s<'2027-01-01'?'2027-01-01':s>'2027-12-31'?'2027-12-31':s;
+const F=n=>Math.round(n).toLocaleString('fr-FR')+' F';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let tab='Saisie',type='out',day=clamp(now),per='Semaine',ref=day;
+function save(){try{if(!ok)throw 0;localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Enregistrement impossible. Exporte tes données et vérifie le stockage de Safari.')}}
+const sum=(a,k)=>a.filter(o=>o.type==k).reduce((s,o)=>s+o.cfa,0);
+const list=a=>a.map(o=>`<div class="li"><div>${esc(o.cat)}<br><small>${o.date.slice(8)}/${o.date.slice(5,7)} ${esc(o.note)}</small></div><div class="row"><b class="${o.type}">${o.type=='in'?'+':'−'}${F(o.cfa)}</b><button aria-label="Supprimer" onclick="del(${o.id})">✕</button></div></div>`).join('')||'<small>Rien pour le moment. Ajoute ta première opération.</small>';
+function render(){
+$('nav').innerHTML=['Saisie','Bilan','Réglages'].map(x=>`<button class="${x==tab?'on':''}" onclick="tab='${x}';render()">${x}</button>`).join('');
+if(tab=='Saisie'){const a=db.ops.filter(o=>o.date==day);
+app.innerHTML=`<h1>Ma journée</h1><section><input type="date" id="d" min="2027-01-01" max="2027-12-31" value="${day}" onchange="day=clamp(this.value||day);render()">
+<div class="row"><button class="${type=='out'?'on':''}" onclick="type='out';render()">Sortie</button><button class="${type=='in'?'on':''}" onclick="type='in';render()">Entrée</button></div>
+<select id="c">${CAT[type].map(c=>`<option>${c}</option>`).join('')}</select>
+<div class="row"><input id="m" inputmode="decimal" placeholder="Montant"><select id="u" style="width:42%"><option>CFA</option><option>Yuan</option></select></div>
+<input id="n" placeholder="Note (facultatif)"><button class="on" onclick="add()">Ajouter</button></section>
+<section><div class="row" style="justify-content:space-between"><b class="in">+${F(sum(a,'in'))}</b><b class="out">−${F(sum(a,'out'))}</b></div>${list(a)}</section>`}
+else if(tab=='Bilan')bilan();else reglages()}
+function add(){const v=parseFloat($('m').value.replace(/\s/g,'').replace(',','.'));if(!(v>0))return alert('Saisis un montant supérieur à 0.');
+let r=1;if($('u').value=='Yuan'){r=db.rates[day.slice(0,7)];if(!r)return alert('Indique d’abord le taux du mois dans Réglages.')}
+db.ops.push({id:Date.now(),date:day,type,cat:$('c').value,cfa:Math.round(v*r),note:$('n').value});save();render()}
+function del(id){if(confirm('Supprimer cette opération ?')){db.ops=db.ops.filter(o=>o.id!=id);save();render()}}
+function range(){let a=D(ref),b=D(ref);if(per=='Semaine'){a.setUTCDate(a.getUTCDate()-(a.getUTCDay()+6)%7);b=new Date(+a+6*864e5)}
+else if(per=='Mois'){a.setUTCDate(1);b.setUTCMonth(b.getUTCMonth()+1,0)}else{a=D('2027-01-01');b=D('2027-12-31')}return[clamp(iso(a)),clamp(iso(b))]}
+function move(n){const d=D(ref);if(per=='Semaine'){const[a,b]=range();ref=clamp(iso(new Date(+D(n<0?a:b)+n*864e5)))}else if(per=='Mois'){d.setUTCMonth(d.getUTCMonth()+n,1);ref=clamp(iso(d))}render()}
+function bilan(){const[a,b]=range(),ops=db.ops.filter(o=>o.date>=a&&o.date<=b).sort((x,y)=>y.date.localeCompare(x.date)),i=sum(ops,'in'),o=sum(ops,'out');
+const keys=[];if(per=='Année')for(let m=1;m<13;m++)keys.push('2027-'+String(m).padStart(2,'0'));else for(let d=D(a);iso(d)<=b;d=new Date(+d+864e5))keys.push(iso(d));
+const pts=keys.map(k=>{const s=ops.filter(x=>x.date.startsWith(k));return[sum(s,'in'),sum(s,'out')]}),max=Math.max(1,...pts.flat());
+const cats=k=>{const m={};ops.filter(x=>x.type==k).forEach(x=>m[x.cat]=(m[x.cat]||0)+x.cfa);const tot=k=='in'?i:o;
+return Object.entries(m).sort((x,y)=>y[1]-x[1]).map(([c,v])=>`<div class="row" style="justify-content:space-between"><span>${esc(c)}</span><span>${F(v)} (${Math.round(v/tot*100)} %)</span></div><div class="bar ${k}" style="width:${v/tot*100}%"></div>`).join('')||'<small>Aucune donnée sur la période.</small>'};
+const fr=s=>D(s).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+app.innerHTML=`<h1>Mon bilan</h1><div class="row">${['Semaine','Mois','Année'].map(p=>`<button class="${p==per?'on':''}" onclick="per='${p}';render()">${p}</button>`).join('')}</div>
+<div class="row"><button style="width:60px" onclick="move(-1)" aria-label="Précédent">‹</button><div style="flex:1;text-align:center">${fr(a)} – ${fr(b)}</div><button style="width:60px" onclick="move(1)" aria-label="Suivant">›</button></div>
+<section><small>Solde de la période</small><div class="big ${i<o?'out':'in'}">${F(i-o)}</div><span class="in">Entrées ${F(i)}</span><br><span class="out">Sorties ${F(o)}</span></section>
+<section><div class="chart">${pts.map(p=>`<div><i style="height:${p[0]/max*100}%"></i><i style="height:${p[1]/max*100}%"></i></div>`).join('')}</div><small>${per=='Année'?'Janvier à décembre':'Jour par jour'} (vert : entrées, rouge : sorties)</small></section>
+<section><h3>Où part l’argent</h3>${cats('out')}<h3>D’où il vient</h3>${cats('in')}</section><section><h3>Détail</h3>${list(ops)}</section>`}
+function reglages(){app.innerHTML=`<h1>Réglages</h1><section><b>Taux : 1 yuan en CFA</b>${Array.from({length:12},(_,k)=>{const m='2027-'+String(k+1).padStart(2,'0');return`<div class="row"><span style="width:45%">${D(m+'-01').toLocaleDateString('fr-FR',{month:'long'})}</span><input inputmode="decimal" value="${db.rates[m]||''}" onchange="db.rates['${m}']=parseFloat(this.value.replace(',','.'))||0;save()"></div>`}).join('')}</section>
+<section><b>Sauvegarde</b><button onclick="exp('json')">Sauvegarder mes données</button><button onclick="exp('csv')">Exporter vers Excel (CSV)</button><small>Restaurer une sauvegarde :</small><input type="file" accept=".json" onchange="imp(this.files[0])"></section>`}
+async function exp(k){const txt=k=='json'?JSON.stringify(db):'\ufeffDate;Sens;Type;Montant CFA;Note\n'+db.ops.map(o=>[o.date,o.type=='in'?'Entrée':'Sortie',o.cat,o.cfa,'"'+o.note.replace(/"/g,'""').replace(/^[=+\-@]/,"'$&")+'"'].join(';')).join('\n');
+const f=new File([txt],`argent-${now}.${k}`,{type:k=='json'?'application/json':'text/csv'});
+if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else{const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()}}
+async function imp(f){try{const x=JSON.parse(await f.text());if(!Array.isArray(x.ops)||!x.rates)throw 0;if(confirm('Remplacer les données actuelles ?')){db=x;ok=true;save();render()}}catch(e){alert('Ce fichier n’est pas une sauvegarde valide.')}}
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+</script></body></html>
